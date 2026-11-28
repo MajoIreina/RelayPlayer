@@ -200,6 +200,14 @@ impl PublicPlayback {
     pub fn waking(&self) -> bool {
         self.gate.is_some() || self.wake.is_some()
     }
+    pub fn ps5_session_active(&self) -> bool {
+        self.target.is_some()
+            && !self.player.cancelling()
+            && (self.waking()
+                || self.reconnect
+                || (self.player.preparing() && !self.player.cancelling())
+                || (self.player.running() && !self.player.stopping()))
+    }
     pub fn capture(&mut self, args: &Value) -> io::Result<()> {
         if self.waking() {
             return Err(io::Error::other("请先停止当前主机唤醒。"));
@@ -213,6 +221,7 @@ impl PublicPlayback {
         if self.player.running() {
             return Ok(());
         }
+        self.target = None;
         self.player
             .set_playback_settings(crate::playback::session_settings(&self.settings).to_string())?;
         self.player.set_render_settings(&self.settings)?;
@@ -227,6 +236,7 @@ impl PublicPlayback {
             return self.player.send_control(&json!({"type":"devices"}));
         }
         self.devices = true;
+        self.target = None;
         self.capture = false;
         self.player.prepare_stream(false)?;
         self.note = "正在准备设备枚举组件……".into();
@@ -317,6 +327,7 @@ impl PublicPlayback {
                 self.wake = None;
                 self.gate = None;
                 self.target = None;
+                self.reconnect = false;
                 self.progress = None;
                 return Err(error);
             }
@@ -458,6 +469,28 @@ pub fn supported_setting(key: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn display_request_follows_ps5_session_and_reconnect_but_not_idle_or_capture() {
+        let root = std::env::temp_dir().join("Relay-Power-Session-QA");
+        let mut p = PublicPlayback::new(root.clone(), root, true, None);
+        assert!(!p.ps5_session_active());
+        p.target = Some(json!({"hostId":"fixture"}));
+        // A remembered target alone does not imply a live connection.
+        assert!(!p.ps5_session_active());
+        p.gate = Some(StartGate::new());
+        assert!(p.ps5_session_active());
+        p.stop().unwrap();
+        assert!(!p.ps5_session_active());
+        p.target = Some(json!({"hostId":"fixture"}));
+        p.reconnect = true;
+        assert!(p.ps5_session_active());
+        p.stop().unwrap();
+        p.capture = true;
+        p.gate = Some(StartGate::new());
+        assert!(!p.ps5_session_active());
+        p.devices = true;
+        assert!(!p.ps5_session_active());
+    }
     #[test]
     fn stop_discards_a_late_wakeup_result_before_any_engine_is_prepared() {
         let root =

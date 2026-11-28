@@ -2,7 +2,7 @@ Relay · Rust third-party notices / Rust 第三方软件声明
 
 Target: x86_64-pc-windows-msvc · 171 Cargo packages (normal + build dependency graph).
 Rust toolchain used: rustc 1.97.1 (8bab26f4f 2026-07-14)
-Cargo.lock SHA-256: 216b6552cd8fd453e2ec711e80f73279c3e937379c6e892ee3455ff2adb121b1
+Cargo.lock SHA-256: 44c9846368e312f3144a5474a177729c70684f71ac0f6e9f73a47ff49885dcfa
 
 The index is generated from cargo tree --locked --target x86_64-pc-windows-msvc -e normal,build. It covers dependencies and build-time tools on that target, including proc macros; listing a package does not mean it is shipped separately. Registry checksums and license expressions below are the values from Cargo.lock and the corresponding published Cargo.toml. Authors are package metadata, not a complete list of rights holders. Texts come from the exact source packages, embedded font name tables and, where needed, the upstream repository at the package commit. Identical notices share a text identifier in the appendix.
 

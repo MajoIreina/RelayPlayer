@@ -13,6 +13,7 @@ mod platform;
 #[allow(dead_code)]
 #[path = "playback.rs"]
 mod playback;
+mod power;
 mod wake;
 use backend::{Backend, BackendEvent};
 use design::*;
@@ -163,6 +164,7 @@ struct Relay {
     unavailable: Option<String>,
     hwnd: isize,
     surface: PlayerSurface,
+    display_awake: power::DisplayAwake,
     panels: Panels,
     tab: Option<Tab>,
     prefs: Prefs,
@@ -226,6 +228,7 @@ impl Relay {
             unavailable,
             hwnd,
             surface: PlayerSurface::new(hwnd),
+            display_awake: power::DisplayAwake::default(),
             panels: Panels::default(),
             tab: startup.connect.then_some(Tab::Connect),
             prefs,
@@ -249,6 +252,18 @@ impl Relay {
             bad,
             at: Instant::now(),
         });
+    }
+    fn sync_display_awake(&mut self) {
+        let required = self.public.as_ref().map_or_else(
+            || {
+                self.online
+                    && self.source_intent == Tab::Connect
+                    && !capture_source(&self.state["status"])
+                    && active(&self.state)
+            },
+            chiaki_ui::PublicPlayback::ps5_session_active,
+        );
+        self.display_awake.sync(required);
     }
     fn selected(&mut self, t: Tab) {
         self.tab = if self.tab == Some(t) { None } else { Some(t) };
@@ -312,6 +327,7 @@ impl Relay {
                 self.panels.on_result("settings", &p.settings);
             }
             self.message(message.0, message.1);
+            self.sync_display_awake();
             return None;
         }
         if name == "open-cookie" {
@@ -1330,6 +1346,7 @@ impl eframe::App for Relay {
             }
         }
         self.poll_backend();
+        self.sync_display_awake();
         if self.close_after_cancel && self.public.as_ref().is_some_and(|p| !p.player.preparing()) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
@@ -1471,6 +1488,7 @@ impl eframe::App for Relay {
                                     );
                                     ui.label(&self.surface.status.video_message);
                                     ui.label(&self.surface.status.audio_message);
+                                    ui.label(self.display_awake.status());
                                     if let Some(reason) = self.unavailable.clone() {
                                         ui.colored_label(WARN, reason);
                                         if ui.button("重试播放后端").clicked() {
@@ -1495,6 +1513,7 @@ impl eframe::App for Relay {
         }));
     }
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.display_awake.release();
         if let Some(public) = &mut self.public {
             public.player.shutdown();
         }
